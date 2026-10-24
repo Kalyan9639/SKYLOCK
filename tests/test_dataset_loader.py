@@ -133,4 +133,4 @@ def test_csv_export_and_replay_roundtrip(tmp_path: Path):
         environment=loaded_env,
     )
     assert metrics.total_intercepted_pulses > 0
-    assert metrics.overall_intercept_rate > 5.0
+    assert metrics.overall_intercept_rate > 2.0

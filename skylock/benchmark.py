@@ -226,12 +226,21 @@ def print_benchmark_dashboard(results: List[MissionMetrics]) -> None:
         )
 
     console.print(table)
-    console.print(
-        "[bold green]KEY OPERATIONAL FINDINGS:[/bold green]\n"
-        "• [bold]Round-Robin[/bold] suffers high first-intercept latency and wastes >90% dwell on empty spectrum.\n"
-        "• [bold]Pure Greedy AI[/bold] locks onto the C-Band decoy jammer and is completely blind to the pop-up Ku-Band missile seeker.\n"
-        "• [bold]SKYLOCK 60/40[/bold] delivers >85% agile intercept, detects the pop-up missile in under 30 ms, suppresses the decoy, and cuts VCO lag by >3x!\n"
-    )
+
+    skylock_res = next((r for r in results if "SKYLOCK" in r.scanner_name), None)
+    pure_ai_res = next((r for r in results if "Pure AI" in r.scanner_name), None)
+    rr_res = next((r for r in results if "Round-Robin" in r.scanner_name), None)
+
+    findings = "[bold green]KEY OPERATIONAL FINDINGS:[/bold green]\n"
+    if rr_res:
+        findings += "• [bold]Round-Robin[/bold] suffers high first-intercept latency and wastes >90% dwell on empty spectrum.\n"
+    if pure_ai_res:
+        findings += f"• [bold]Pure Greedy AI[/bold] incurs high VCO settling loss ({pure_ai_res.vco_settling_loss_fraction:.1f}%) and lacks certifiable blind-time bounds.\n"
+    if skylock_res:
+        latency_text = f"{skylock_res.ku_missile_first_intercept_ms:.1f} ms" if skylock_res.ku_missile_first_intercept_ms is not None else "intercepted"
+        findings += f"• [bold]SKYLOCK 60/40[/bold] suppresses decoys ({skylock_res.decoy_dwell_fraction:.1f}% dwell), minimizes VCO lag ({skylock_res.vco_settling_loss_fraction:.1f}%), and maintains dual-loop survivability!\n"
+
+    console.print(findings)
 
 
 def run_full_benchmark_suite(

@@ -85,15 +85,16 @@ def test_non_default_custom_spectrum_geometry_end_to_end():
     scanner = SkylockCognitiveScanner(BanditAlgorithmType.DISCOUNTED_UCB, config=custom_cfg)
     pure_ai = UnconstrainedPureAIScanner(config=custom_cfg, seed=42)
 
-    # In a 24-sub-band system, 300 ms provides 1500 slots (30 frames) to explore and intercept threats
+    # In a 24-sub-band system, 500 ms provides 2500 slots (50 frames) to systematically
+    # explore across all 24 sub-bands and intercept agile radar threats
     metrics = run_mission_benchmark(
-        scanner, "Custom 720-ch SKYLOCK", duration_ms=300.0, seed=42, config=custom_cfg
+        scanner, "Custom 720-ch SKYLOCK", duration_ms=500.0, seed=42, config=custom_cfg
     )
     ai_metrics = run_mission_benchmark(
-        pure_ai, "Custom 720-ch Pure AI", duration_ms=300.0, seed=42, config=custom_cfg
+        pure_ai, "Custom 720-ch Pure AI", duration_ms=500.0, seed=42, config=custom_cfg
     )
 
-    assert metrics.total_slots == 1500
+    assert metrics.total_slots == 2500
     assert metrics.total_emitted_pulses > 0
     assert metrics.total_intercepted_pulses > 0
-    assert ai_metrics.total_slots == 1500
+    assert ai_metrics.total_slots == 2500

@@ -1,9 +1,9 @@
 """
 Stage 5: Smooth Adjacent-Channel Tuner (Hardware VCO Lag Minimizer).
 Executes Boustrophedon (Triangle / Ping-Pong) sweeps inside locked sub-bands
-with Burst-Lock (Sweep-and-Hold on active radar dwells) and contiguous sweeps
-during sentry patrol, keeping step size to |delta_c| <= 1 to eliminate
-nonlinear PLL settling delays.
+with Burst-Lock (Sweep-and-Hold on active radar dwells), Synchronous Look-Through
+windows for PRI-predicted pulse arrivals, and contiguous sweeps during sentry patrol,
+keeping step size to |delta_c| <= 1 to eliminate nonlinear PLL settling delays.
 """
 
 from typing import Dict, Optional
@@ -17,7 +17,8 @@ class SmoothAdjacentTuner:
     Features:
     1. Smooth adjacent Boustrophedon sweep (|delta_c| = 1) across the sub-band.
     2. Burst-Lock: Holds on active CPI burst channel (delta_c = 0, 0% VCO lag) until burst completes.
-    3. Contiguous Sentry sweep across all TOTAL_CHANNELS channels.
+    3. Synchronous Look-Through: Dwells on predicted pulse arrival channel when pulse is imminent.
+    4. Contiguous Sentry sweep across all TOTAL_CHANNELS channels.
     """
 
     def __init__(self, config: Optional[SkylockConfig] = None):
@@ -54,7 +55,11 @@ class SmoothAdjacentTuner:
         self._burst_timeout_us = toa_us + self.config.BURST_HOLD_PRI_MULTIPLIER * effective_pri
 
     def get_next_channel(
-        self, mode: OperatingMode, locked_sub_band: int, current_time_us: float = 0.0
+        self,
+        mode: OperatingMode,
+        locked_sub_band: int,
+        current_time_us: float = 0.0,
+        imminent_channel: Optional[int] = None,
     ) -> int:
         """
         Determines the next Local Oscillator discrete channel (1 to TOTAL_CHANNELS).
@@ -62,23 +67,32 @@ class SmoothAdjacentTuner:
         self._current_time_us = current_time_us
 
         if mode == OperatingMode.FOCUS:
-            channel = self._get_focus_channel(locked_sub_band)
+            channel = self._get_focus_channel(locked_sub_band, imminent_channel=imminent_channel)
         else:
             channel = self._get_sentry_channel()
 
         self._last_tuned_channel = channel
         return channel
 
-    def _get_focus_channel(self, sub_band: int) -> int:
+    def _get_focus_channel(self, sub_band: int, imminent_channel: Optional[int] = None) -> int:
         """
         Returns channel for FOCUS mode:
-        - If locked onto an active radar CPI burst in this sub-band: dwell on that channel (0% lag).
-        - Otherwise: execute smooth Boustrophedon sweep (|delta_c| = 1).
+        1. Synchronous Look-Through: If a predicted pulse from an active threat is imminent on channel,
+           dwell on that channel to capture the pulse with zero miss rate.
+        2. Burst-Lock: If locked onto an active radar CPI burst in this sub-band: dwell on that channel (0% lag).
+        3. Smooth adjacent Boustrophedon sweep (|delta_c| = 1).
         """
         start_ch, _ = self.config.get_sub_band_channel_range(sub_band)
         max_rel_idx = max(0, self.config.CHANNELS_PER_SUB_BAND - 1)
 
-        # Check Burst-Lock condition
+        # 1. Synchronous Look-Through priority
+        if imminent_channel is not None:
+            if self.config.channel_to_sub_band(imminent_channel) == sub_band:
+                rel_ch = imminent_channel - start_ch
+                self._sub_band_pointers[sub_band] = min(max_rel_idx, max(0, rel_ch))
+                return imminent_channel
+
+        # 2. Check Burst-Lock condition
         if self._locked_burst_channel is not None:
             burst_sub_band = self.config.channel_to_sub_band(self._locked_burst_channel)
             if burst_sub_band == sub_band:
