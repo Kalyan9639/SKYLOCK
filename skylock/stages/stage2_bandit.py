@@ -86,12 +86,11 @@ class DiscountedUCBBandit(BaseSubBandBandit):
         if total_discounted_n < 1.0:
             total_discounted_n = 1.0
 
-        # Optimistic initialization: unpulled arms receive an initial optimistic prior (0.35),
-        # ensuring systematic exploration of unknown spectrum when quiet, but allowing an immediate
-        # tactical threat discovery (reward >= 0.50) to lock onto the threat without waiting 180 ms!
+        # Textbook UCB initialization: ensure every arm is pulled at least once
+        # before relying purely on empirical means, breaking ties deterministically.
         unpulled = (self.raw_pulls == 0)
         standard_expl = self.c * np.sqrt(np.log(total_discounted_n) / (self.discounted_pulls + eps))
-        exploration = np.where(unpulled, 0.35 - 0.005 * np.arange(self.num_arms), standard_expl)
+        exploration = np.where(unpulled, 1e2 - np.arange(self.num_arms), standard_expl)
 
         # Combined priority index
         scores = means + exploration + boosts
@@ -156,7 +155,7 @@ class SlidingWindowUCBBandit(BaseSubBandBandit):
         effective_t = min(self.total_steps, self.tau)
         unpulled = (self.raw_pulls == 0)
         standard_expl = self.c * np.sqrt(np.log(max(2, effective_t)) / (window_pulls + eps))
-        exploration = np.where(unpulled, 0.35 - 0.005 * np.arange(self.num_arms), standard_expl)
+        exploration = np.where(unpulled, 1e2 - np.arange(self.num_arms), standard_expl)
 
         scores = means + exploration + boosts
         best_arm_idx = int(np.argmax(scores))
@@ -201,7 +200,7 @@ class DiscountedThompsonSamplingBandit(BaseSubBandBandit):
 
         unpulled = (self.raw_pulls == 0)
         standard_samples = np.random.beta(np.maximum(1e-3, self.alpha), np.maximum(1e-3, self.beta))
-        samples = np.where(unpulled, 0.35 - 0.005 * np.arange(self.num_arms), standard_samples)
+        samples = np.where(unpulled, 1e2 - np.arange(self.num_arms), standard_samples)
         means = self.alpha / (self.alpha + self.beta)
         exploration = samples - means
 
