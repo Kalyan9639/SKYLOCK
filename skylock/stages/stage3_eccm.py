@@ -3,7 +3,9 @@ Stage 3: Electronic Counter-Countermeasures (ECCM) & Pulse Timing Synchronizatio
 Contains:
 1. ShannonEntropyFilter: Detects repetitive decoy jammers via information entropy and discounts rewards.
    Accurately evaluates burst-to-burst carrier hopping without falsely penalizing intra-burst pulses.
-2. SDIFPRITracker: Estimates Pulse Repetition Interval (PRI) and predicts burst arrival windows.
+   Distinguishes true adversarial decoy flooders from legitimate fixed-frequency radars.
+2. SDIFPRITracker: Estimates Pulse Repetition Interval (PRI), predicts block-horizon arrival windows,
+   and enables synchronous look-through window scheduling.
 """
 
 from collections import deque
@@ -36,12 +38,14 @@ class ShannonEntropyFilter:
         self._last_registered_toa_us: Dict[int, float] = {b: -1e9 for b in range(1, num_sb + 1)}
         self._current_entropies: np.ndarray = np.ones(num_sb + 1, dtype=np.float64)  # 1-indexed
 
-    def register_hit(self, channel: int, toa_us: Optional[float] = None) -> Tuple[float, float, bool]:
+    def register_hit(
+        self,
+        channel: int,
+        toa_us: Optional[float] = None,
+        estimated_pri_us: Optional[float] = None,
+    ) -> Tuple[float, float, bool]:
         """
         Registers an intercepted pulse on a channel and updates sub-band entropy.
-        Down-samples consecutive pulses on the exact same channel arriving within
-        the radar dwell duration (6 ms) so that an active agile radar's burst does not
-        trigger false decoy classification!
 
         Returns:
             (entropy, reward_multiplier, is_decoy)
@@ -50,30 +54,21 @@ class ShannonEntropyFilter:
         start_ch, _ = self.config.get_sub_band_channel_range(sub_band)
         rel_channel = channel - start_ch  # 0 to CHANNELS_PER_SUB_BAND - 1
 
-        last_ch = self._last_registered_channel[sub_band]
-        last_toa = self._last_registered_toa_us[sub_band]
-
+        self._sub_band_histories[sub_band].append(rel_channel)
+        self._last_registered_channel[sub_band] = channel
         if toa_us is not None:
-            time_since_last_us = toa_us - last_toa
-            is_new_frequency = (channel != last_ch)
-            is_new_dwell = (time_since_last_us > 6000.0)
-            record_observation = is_new_frequency or is_new_dwell
-            if record_observation:
-                self._last_registered_toa_us[sub_band] = toa_us
-        else:
-            record_observation = True
+            self._last_registered_toa_us[sub_band] = toa_us
 
-        if record_observation:
-            self._sub_band_histories[sub_band].append(rel_channel)
-            self._last_registered_channel[sub_band] = channel
-
-        entropy, multiplier, is_decoy = self.compute_entropy_for_sub_band(sub_band)
+        entropy, multiplier, is_decoy = self.compute_entropy_for_sub_band(sub_band, estimated_pri_us)
         self._current_entropies[sub_band] = entropy
         return entropy, multiplier, is_decoy
 
-    def compute_entropy_for_sub_band(self, sub_band: int) -> Tuple[float, float, bool]:
+    def compute_entropy_for_sub_band(
+        self, sub_band: int, estimated_pri_us: Optional[float] = None
+    ) -> Tuple[float, float, bool]:
         """
         Calculates normalized Shannon entropy H_b in [0, 1] for sub-band.
+        Distinguishes adversarial flood decoys (PRI <= 250 us) from legitimate fixed radars.
         """
         history = self._sub_band_histories[sub_band]
         num_hits = len(history)
@@ -92,13 +87,21 @@ class ShannonEntropyFilter:
         max_possible_entropy = np.log2(float(max(2, self.config.CHANNELS_PER_SUB_BAND)))
         norm_entropy = float(np.clip(raw_entropy / max_possible_entropy, 0.0, 1.0))
 
-        # Reward shaping discount
+        # Reward shaping discount (Information-gain decay)
         thresh = self.config.ENTROPY_DECIDED_THRESHOLD
         if norm_entropy < thresh:
-            is_decoy = True
             scale = norm_entropy / thresh if thresh > 0 else 0.0
             floor = self.config.ENTROPY_MIN_REWARD_FLOOR
             multiplier = float(floor + (1.0 - floor) * scale)
+
+            # Adversarial Decoy Identification:
+            # High-power electronic decoys intentionally flood the channel (unrealistically high PRF / PRI <= 250 us).
+            # Legitimate fixed-frequency radars have normal radar PRIs (> 250 us): their reward decays to floor
+            # to prevent dwell starvation, but they are NOT falsely marked as adversarial decoys!
+            if estimated_pri_us is not None and estimated_pri_us > 250.0:
+                is_decoy = False
+            else:
+                is_decoy = True
         else:
             is_decoy = False
             multiplier = 1.0
@@ -179,7 +182,7 @@ class SDIFPRITracker:
         self, current_time_us: float, active_tracks: List[EmitterTrack]
     ) -> List[float]:
         """
-        Calculates Phase-Locked PRI synchronization boost Phi_b(t) for all sub-bands.
+        Calculates instantaneous Phase-Locked PRI synchronization boost Phi_b(t) for all sub-bands.
         When a pulse from a known track is predicted to arrive in the current slot,
         the sub-band containing that track receives an exponential priority boost.
         """
@@ -210,6 +213,67 @@ class SDIFPRITracker:
                 boosts[sub_band_idx] = max(boosts[sub_band_idx], float(boost_val))
 
         return boosts
+
+    def compute_block_pri_boosts(
+        self, block_start_us: float, block_duration_us: float, active_tracks: List[EmitterTrack]
+    ) -> List[float]:
+        """
+        Calculates Focus Block-Horizon PRI prediction boosts across [block_start_us, block_start_us + block_duration_us].
+        If an active threat track is predicted to emit pulses during this upcoming block,
+        its sub-band receives a priority boost when the Bandit chooses where to focus!
+        """
+        boosts = [0.0] * self.config.NUM_SUB_BANDS
+        block_end_us = block_start_us + block_duration_us
+
+        for track in active_tracks:
+            pri = self._estimated_pris.get(track.track_id)
+            if pri is None or pri <= 0.0 or track.last_toa_us <= 0.0 or track.is_decoy:
+                continue
+
+            sub_band_idx = track.sub_band_id - 1
+            if not (0 <= sub_band_idx < self.config.NUM_SUB_BANDS):
+                continue
+
+            # Check if any pulse harmonic lands within this block window
+            time_to_block_start = max(0.0, block_start_us - track.last_toa_us)
+            first_n = max(1.0, np.ceil(time_to_block_start / pri))
+            predicted_first_arrival = track.last_toa_us + first_n * pri
+
+            if predicted_first_arrival <= block_end_us:
+                # Threat pulse is predicted during this Focus Block!
+                boosts[sub_band_idx] = max(boosts[sub_band_idx], self.config.PRI_BOOST_COEFFICIENT)
+
+        return boosts
+
+    def get_imminent_pulse_track(
+        self, current_time_us: float, active_tracks: List[EmitterTrack], sub_band_id: int
+    ) -> Optional[EmitterTrack]:
+        """
+        Returns an active confirmed track in sub_band_id whose predicted pulse arrival
+        falls within the upcoming slot window [current_time_us, current_time_us + SLOT_DURATION_US],
+        enabling the tuner to schedule a synchronous Look-Through dwell.
+        """
+        slot_end_us = current_time_us + self.config.SLOT_DURATION_US
+
+        for track in active_tracks:
+            if track.sub_band_id != sub_band_id or track.is_decoy:
+                continue
+            pri = self._estimated_pris.get(track.track_id)
+            if pri is None or pri <= 0.0 or track.last_toa_us <= 0.0:
+                continue
+
+            elapsed_us = current_time_us - track.last_toa_us
+            if elapsed_us <= 0:
+                continue
+
+            nearest_n = max(1.0, round(elapsed_us / pri))
+            predicted_arrival_us = track.last_toa_us + nearest_n * pri
+
+            # If predicted arrival is inside this upcoming slot window:
+            if current_time_us - self.config.PRI_SYNC_TOLERANCE_US <= predicted_arrival_us <= slot_end_us + self.config.PRI_SYNC_TOLERANCE_US:
+                return track
+
+        return None
 
     def get_estimated_pri(self, track_id: int) -> Optional[float]:
         return self._estimated_pris.get(track_id)

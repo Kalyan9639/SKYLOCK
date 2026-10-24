@@ -47,16 +47,19 @@ class CircularAoADeinterleaver:
         Returns:
             track_id of the matched or newly created track.
         """
+        sub_band = self.config.channel_to_sub_band(pulse.freq_ch)
         best_track_id: Optional[int] = None
         min_dist = float("inf")
 
         for track_id, track in self._tracks.items():
-            dist = self.circular_distance(pulse.aoa_deg, track.centroid_aoa_deg)
-            if dist < min_dist and dist <= self.config.AOA_GATE_DEG:
-                min_dist = dist
-                best_track_id = track_id
-
-        sub_band = self.config.channel_to_sub_band(pulse.freq_ch)
+            # Joint AoA + Sub-Band Gating:
+            # Allows frequency agile hopping within the same radar band (|delta_b| <= 1),
+            # while isolating distinct emitters (e.g. S-Band search vs Ku-Band missile) along the same line-of-bearing.
+            if abs(sub_band - track.sub_band_id) <= 1:
+                dist = self.circular_distance(pulse.aoa_deg, track.centroid_aoa_deg)
+                if dist < min_dist and dist <= self.config.AOA_GATE_DEG:
+                    min_dist = dist
+                    best_track_id = track_id
 
         if best_track_id is not None:
             # Update existing emitter track

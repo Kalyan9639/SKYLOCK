@@ -89,11 +89,13 @@ class SkylockCognitiveEngine:
 
         # 3. Stage 2: Bandit selects active sub-band arm (1 to NUM_SUB_BANDS)
         # Tactical Dwell Block: Bandit selects the threat sub-band at the start of each Focus Block
-        # and sweeps through that sub-band intensely. On non-transition slots, read scores via peek_scores()
-        # without incrementing bandit pull counters or re-drawing random Beta samples!
+        # and sweeps through that sub-band intensely.
+        # When entering Focus mode, evaluate PRI prediction across the full block-horizon!
         if mode == OperatingMode.FOCUS:
             if self.previous_mode != OperatingMode.FOCUS:
-                best_sub_band, scores, raw_means, exploration = self.stage2_bandit.select_sub_band(pri_boosts)
+                block_dur_us = self.config.FOCUS_SLOTS_PER_FRAME * self.config.SLOT_DURATION_US
+                block_pri_boosts = self.stage3_pri.compute_block_pri_boosts(slot_start_us, block_dur_us, active_tracks)
+                best_sub_band, scores, raw_means, exploration = self.stage2_bandit.select_sub_band(block_pri_boosts)
                 self.current_focus_sub_band = best_sub_band
             else:
                 best_sub_band = self.current_focus_sub_band
@@ -104,9 +106,15 @@ class SkylockCognitiveEngine:
 
         self.previous_mode = mode
 
-        # 4. Stage 5: Select channel via Boustrophedon / Burst-Lock / Sentry Tuner
+        # 4. Stage 5: Select channel via Synchronous Look-Through / Burst-Lock / Boustrophedon
+        imminent_track = self.stage3_pri.get_imminent_pulse_track(slot_start_us, active_tracks, best_sub_band)
+        imminent_ch = (
+            imminent_track.recent_channels[-1]
+            if imminent_track is not None and len(imminent_track.recent_channels) > 0
+            else None
+        )
         target_channel = self.stage5_tuner.get_next_channel(
-            mode, best_sub_band, current_time_us=slot_start_us
+            mode, best_sub_band, current_time_us=slot_start_us, imminent_channel=imminent_ch
         )
 
         # 5. Physical Receiver: Retune Local Oscillator & calculate settling lag
@@ -155,12 +163,12 @@ class SkylockCognitiveEngine:
                     for p in pulses_to_process:
                         track_id = self.stage1_aoa.process_pulse(p)
                         self.stage3_pri.register_pulse(track_id, p.toa_us)
-                        entropy, mult, is_decoy = self.stage3_entropy.register_hit(p.freq_ch, p.toa_us)
+                        est_pri = self.stage3_pri.get_estimated_pri(track_id)
+                        entropy, mult, is_decoy = self.stage3_entropy.register_hit(p.freq_ch, p.toa_us, est_pri)
 
                         if track_id in self.stage1_aoa.tracks:
                             self.stage1_aoa.tracks[track_id].shannon_entropy = entropy
                             self.stage1_aoa.tracks[track_id].is_decoy = is_decoy
-                            est_pri = self.stage3_pri.get_estimated_pri(track_id)
                             if est_pri is not None:
                                 self.stage1_aoa.tracks[track_id].estimated_pri_us = est_pri
 
