@@ -177,7 +177,7 @@ class SkylockCognitiveEngine:
 
                     # Activate Burst-Lock if sub-band is not classified as a decoy
                     is_known_decoy = self.stage3_entropy.is_sub_band_decoy(active_sub_band)
-                    if not is_known_decoy and mode == OperatingMode.FOCUS:
+                    if not is_known_decoy:
                         estimated_pri = self.stage3_pri.get_estimated_pri_for_sub_band(
                             active_sub_band, list(self.stage1_aoa.tracks.values())
                         )

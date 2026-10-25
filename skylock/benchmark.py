@@ -23,6 +23,7 @@ from rich.table import Table
 from .config import SkylockConfig
 from .dataset_loader import PDWDatasetReplayEnvironment
 from .environment import TacticalRFEnvironment
+from .metrics import TacticalScannerMetrics
 from .scanners import (
     BaseScanner,
     SkylockCognitiveScanner,
@@ -76,26 +77,20 @@ def run_mission_benchmark(
         if not e.is_decoy and e.start_time_us > 0.0
     }
 
-    popup_first_intercept_us: Dict[str, float] = {}
-    decoy_slots = 0
-    total_vco_lag_fraction = 0.0
-    noise_intercepted_count = 0
-    total_noise_emitted = 0
-
     # Track pulses and coherent processing interval (CPI) dwells
     emitted_counts: Dict[str, int] = {}
-    intercepted_counts: Dict[str, int] = {}
     threat_bursts_emitted: Set[Tuple[str, int]] = set()
-    threat_bursts_intercepted: Set[Tuple[str, int]] = set()
     x_bursts_emitted: Set[Tuple[str, int]] = set()
-    x_bursts_intercepted: Set[Tuple[str, int]] = set()
+    total_noise_emitted = 0
+
+    metrics_tracker = TacticalScannerMetrics(scanner_id=scanner_name)
 
     for slot_idx in range(total_slots):
         slot_start_us = slot_idx * slot_duration_us
         raw_pulses = env.generate_pulses_for_slot(slot_start_us, slot_duration_us)
 
         for p in raw_pulses:
-            if p.is_noise:
+            if getattr(p, "is_noise", False):
                 total_noise_emitted += 1
             else:
                 emitted_counts[p.emitter_id] = emitted_counts.get(p.emitter_id, 0) + 1
@@ -106,61 +101,24 @@ def run_mission_benchmark(
                         x_bursts_emitted.add(burst_key)
 
         telemetry = scanner.step(slot_start_us, raw_pulses)
-        total_vco_lag_fraction += telemetry.vco_lag_fraction
+        metrics_tracker.record_step(
+            telemetry=telemetry,
+            decoy_sub_bands=decoy_sub_bands,
+            hostile_emitters=hostile_emitters,
+            popup_start_times=popup_start_times,
+            cfg=cfg,
+        )
 
-        if telemetry.sub_band in decoy_sub_bands:
-            decoy_slots += 1
-
-        if telemetry.intercepted_pdw is not None:
-            if telemetry.intercepted_pdw.is_noise:
-                if telemetry.shaped_reward > 0.0:
-                    noise_intercepted_count += 1
-            else:
-                emitter = telemetry.intercepted_pdw.emitter_id
-                intercepted_counts[emitter] = intercepted_counts.get(emitter, 0) + 1
-                burst_key = (emitter, telemetry.intercepted_pdw.burst_id)
-
-                if emitter in hostile_emitters:
-                    threat_bursts_intercepted.add(burst_key)
-                    if "X-Band" in cfg.get_ieee_band(telemetry.intercepted_pdw.freq_ch):
-                        x_bursts_intercepted.add(burst_key)
-
-                if emitter in popup_start_times and emitter not in popup_first_intercept_us:
-                    popup_first_intercept_us[emitter] = telemetry.intercepted_pdw.toa_us
-
-    # Calculate Tactical Probability of Intercept (POI) per Wiley (ELINT) & Adamy (EW 101)
-    overall_poi = (
-        (len(threat_bursts_intercepted) / len(threat_bursts_emitted) * 100.0)
-        if len(threat_bursts_emitted) > 0
-        else 0.0
+    summary = metrics_tracker.compute_summary(
+        threat_bursts_emitted=threat_bursts_emitted,
+        x_bursts_emitted=x_bursts_emitted,
+        popup_start_times=popup_start_times,
+        total_noise_emitted=total_noise_emitted,
+        current_time_us=total_slots * slot_duration_us,
     )
-    if len(x_bursts_emitted) > 0:
-        x_band_poi = len(x_bursts_intercepted) / len(x_bursts_emitted) * 100.0
-    else:
-        # Fallback if external dataset has no X-Band emitter: report overall POI
-        x_band_poi = overall_poi
 
     threat_emitted = sum(emitted_counts.get(e, 0) for e in hostile_emitters)
-    threat_intercepted = sum(intercepted_counts.get(e, 0) for e in hostile_emitters)
-
-    # Calculate pop-up threat first-intercept latency relative to its dynamic start_time_us
-    popup_first_ms: Optional[float] = None
-    if popup_start_times:
-        latencies_ms = [
-            max(0.0, (popup_first_intercept_us[eid] - start_us) / 1000.0)
-            for eid, start_us in popup_start_times.items()
-            if eid in popup_first_intercept_us
-        ]
-        if latencies_ms:
-            popup_first_ms = max(latencies_ms)
-
-    decoy_dwell_pct = (decoy_slots / total_slots * 100.0) if total_slots > 0 else 0.0
-    avg_vco_lag_pct = (total_vco_lag_fraction / total_slots * 100.0) if total_slots > 0 else 0.0
-    noise_rejection_pct = (
-        ((total_noise_emitted - noise_intercepted_count) / total_noise_emitted * 100.0)
-        if total_noise_emitted > 0
-        else 100.0
-    )
+    threat_intercepted = sum(metrics_tracker.intercepted_counts.get(e, 0) for e in hostile_emitters)
 
     return MissionMetrics(
         scanner_name=scanner_name,
@@ -168,12 +126,12 @@ def run_mission_benchmark(
         duration_ms=duration_ms,
         total_emitted_pulses=threat_emitted,
         total_intercepted_pulses=threat_intercepted,
-        overall_intercept_rate=overall_poi,
-        x_band_intercept_rate=x_band_poi,
-        ku_missile_first_intercept_ms=popup_first_ms,
-        decoy_dwell_fraction=decoy_dwell_pct,
-        vco_settling_loss_fraction=avg_vco_lag_pct,
-        noise_rejection_rate=noise_rejection_pct,
+        overall_intercept_rate=summary["threat_poi"],
+        x_band_intercept_rate=summary["xband_poi"],
+        ku_missile_first_intercept_ms=summary["missile_latency_ms"],
+        decoy_dwell_fraction=summary["decoy_dwell"],
+        vco_settling_loss_fraction=summary["vco_loss"],
+        noise_rejection_rate=summary["noise_rejection"],
     )
 
 

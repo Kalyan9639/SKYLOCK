@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: skylock-cognitive-ew
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m skylock.ui
+    plan: free
