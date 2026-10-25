@@ -106,15 +106,9 @@ class SkylockCognitiveEngine:
 
         self.previous_mode = mode
 
-        # 4. Stage 5: Select channel via Synchronous Look-Through / Burst-Lock / Boustrophedon
-        imminent_track = self.stage3_pri.get_imminent_pulse_track(slot_start_us, active_tracks, best_sub_band)
-        imminent_ch = (
-            imminent_track.recent_channels[-1]
-            if imminent_track is not None and len(imminent_track.recent_channels) > 0
-            else None
-        )
+        # 4. Stage 5: Select channel via Boustrophedon / Burst-Lock / Sentry Tuner
         target_channel = self.stage5_tuner.get_next_channel(
-            mode, best_sub_band, current_time_us=slot_start_us, imminent_channel=imminent_ch
+            mode, best_sub_band, current_time_us=slot_start_us
         )
 
         # 5. Physical Receiver: Retune Local Oscillator & calculate settling lag
@@ -153,7 +147,6 @@ class SkylockCognitiveEngine:
 
                 if is_valid:
                     base_reward = 1.0 * effective_listen
-                    shaped_reward = base_reward * entropy_mult
 
                     pulses_to_process = (
                         confirmed_pulses if confirmed_pulses is not None else [intercepted]
@@ -164,7 +157,9 @@ class SkylockCognitiveEngine:
                         track_id = self.stage1_aoa.process_pulse(p)
                         self.stage3_pri.register_pulse(track_id, p.toa_us)
                         est_pri = self.stage3_pri.get_estimated_pri(track_id)
-                        entropy, mult, is_decoy = self.stage3_entropy.register_hit(p.freq_ch, p.toa_us, est_pri)
+                        entropy, mult, is_decoy = self.stage3_entropy.register_hit(
+                            p.freq_ch, p.toa_us, est_pri
+                        )
 
                         if track_id in self.stage1_aoa.tracks:
                             self.stage1_aoa.tracks[track_id].shannon_entropy = entropy
@@ -175,9 +170,14 @@ class SkylockCognitiveEngine:
                         if is_decoy:
                             self.total_decoy_hits += 1
 
+                    # Re-evaluate entropy multiplier after registering the new hit(s)
+                    entropy_multipliers = self.stage3_entropy.get_all_entropy_multipliers()
+                    entropy_mult = entropy_multipliers[active_sub_band - 1]
+                    shaped_reward = base_reward * entropy_mult
+
                     # Activate Burst-Lock if sub-band is not classified as a decoy
                     is_known_decoy = self.stage3_entropy.is_sub_band_decoy(active_sub_band)
-                    if not is_known_decoy and mode == OperatingMode.FOCUS:
+                    if not is_known_decoy:
                         estimated_pri = self.stage3_pri.get_estimated_pri_for_sub_band(
                             active_sub_band, list(self.stage1_aoa.tracks.values())
                         )
@@ -188,17 +188,23 @@ class SkylockCognitiveEngine:
         # 8. Stage 2: Feedback reward to Multi-Armed Bandit
         if mode == OperatingMode.FOCUS:
             if shaped_reward > 0.0:
-                self.focus_block_reward = max(self.focus_block_reward, shaped_reward)
+                self.focus_block_reward = max(self.focus_block_reward, 1.0 * effective_listen)
                 self.focus_block_hits += 1
 
             # Check if this is the last slot of the Focus Block (transitioning to Sentry)
             slot_in_frame = self.stage4_scheduler.current_slot % self.config.FRAME_SIZE_SLOTS
             if slot_in_frame == self.config.FOCUS_SLOTS_PER_FRAME or slot_in_frame == 0:
+                latest_entropy_mult = self.stage3_entropy.compute_entropy_for_sub_band(best_sub_band)[1]
+                is_band_decoy = self.stage3_entropy.is_sub_band_decoy(best_sub_band)
                 if self.focus_block_hits > 0:
-                    bandit_reward = self.focus_block_reward
+                    bandit_reward = self.focus_block_reward * latest_entropy_mult
                 else:
                     active_in_band = (
-                        len(self.stage1_aoa.get_tracks_in_sub_band(best_sub_band)) > 0
+                        not is_band_decoy
+                        and any(
+                            not t.is_decoy
+                            for t in self.stage1_aoa.get_tracks_in_sub_band(best_sub_band)
+                        )
                     )
                     bandit_reward = (
                         self.config.FOCUS_TRACK_PERSISTENCE_REWARD if active_in_band else 0.0

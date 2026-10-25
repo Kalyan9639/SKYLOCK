@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project SKYLOCK — Cognitive EW Smart Scanner</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛡️</text></svg>">
+</head>
+<body>
+
+  <!-- Top Navigation & Guided Demo Bar -->
+  <header>
+    <div class="brand">
+      <div class="badge">SKYLOCK</div>
+      <div class="brand-text">
+        <h1>PROJECT SKYLOCK &bull; COGNITIVE EW SCANNER</h1>
+        <p>1 Receiver Flashlight across 360 Radio Channels (18 Floors &times; 20 Rooms)</p>
+      </div>
+    </div>
+
+    <!-- Guided Demo Buttons: Clean Direct Comparison -->
+    <div class="guided-steps">
+      <span class="guide-tag">SELECT SCANNER:</span>
+      <button id="step-1-btn" class="btn step-btn" title="Watch Traditional Round-Robin sweep sequentially">
+        1. Traditional Method (Round-Robin)
+      </button>
+      <button id="step-2-btn" class="btn step-btn active-step" title="Watch Project SKYLOCK 60/40 Dual-Loop in action">
+        2. Project SKYLOCK (Cognitive AI) ★
+      </button>
+    </div>
+
+    <!-- Playback & Testing Actions -->
+    <div class="controls-playback">
+      <button id="btn-play" class="btn btn-primary">▶ Play</button>
+      <button id="btn-step" class="btn">⏯ Step</button>
+      <button id="btn-reset" class="btn">↺ Reset</button>
+      <div class="speed-select-wrap">
+        <label for="select-speed">Speed:</label>
+        <select id="select-speed">
+          <option value="0.25">Slow Motion (0.25x)</option>
+          <option value="0.5">Smooth (0.5x)</option>
+          <option value="1.0" selected>Normal (1.0x)</option>
+          <option value="3.0">Fast (3.0x)</option>
+          <option value="10.0">Turbo (10x)</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <!-- Interactive Judge Action Strip -->
+  <div class="action-strip">
+    <div class="strip-left">
+      <span class="strip-label">TEST LIVE BATTLEFIELD:</span>
+      <button id="btn-missile" class="btn btn-danger">🚀 Launch Surprise Missile</button>
+      <button id="btn-jammer" class="btn btn-warning">📡 Decoy Jammer: ON</button>
+      <button id="btn-add-threat" class="btn">➕ Add Custom Threat</button>
+      <button id="btn-stress-test" class="btn btn-accent">📊 Run 15-Test Proof</button>
+    </div>
+    <div class="strip-right">
+      <div class="metric-chip">
+        <span class="chip-lbl">Sim Time:</span>
+        <strong id="clock-time">0.0 ms</strong>
+      </div>
+      <div class="metric-chip highlight">
+        <span class="chip-lbl">Watching:</span>
+        <strong id="current-channel">Floor 1, Room 1</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- Guided Step Explanation Banner (Changes text dynamically based on selected scanner) -->
+  <div id="step-banner" class="step-banner banner-step2">
+    <span class="banner-icon" id="banner-icon">🎯</span>
+    <span class="banner-text" id="banner-text">
+      <strong>Project SKYLOCK Active:</strong> 60% Focus tracks verified radars with an intense bright green beam, while 40% Safety Sentry patrols all 18 floors with a green+white mixed sweep, catching surprise missiles in milliseconds!
+    </span>
+  </div>
+
+  <!-- Main 2-Column Responsive Body -->
+  <main class="main-body">
+
+    <!-- Left Column: Hotel Grid Matrix + Tactical War-Zone Radar Scope -->
+    <div class="left-column">
+
+      <!-- Section 1: The 360-Channel Spectrum Hotel Grid -->
+      <section class="hotel-section">
+        <div class="section-title-row">
+          <div>
+            <h2>🏨 The 360-Channel Spectrum Hotel</h2>
+            <p class="subtitle">18 Floors &times; 20 Rooms &bull; Watch active enemy signals flash and receiver flashlight lock on!</p>
+          </div>
+          <div class="active-scanner-tag">
+            Active Flashlight: <span id="active-scanner-name">SKYLOCK (Cognitive AI)</span>
+          </div>
+        </div>
+
+        <!-- Hotel Container: Left Labels Column + 18x20 Grid -->
+        <div class="hotel-container">
+          <div class="hotel-corner-header">Floor &bull; Band &bull; Channels</div>
+          <div class="room-col-headers" id="room-col-headers"></div>
+
+          <!-- Floor Labels (18 rows) -->
+          <div id="floor-labels" class="floor-labels-col">
+            <!-- Populated dynamically via JS with friendly names -->
+          </div>
+
+          <!-- 360 Rooms Grid -->
+          <div id="hotel-grid" class="hotel-grid">
+            <!-- 360 cells created via JS -->
+          </div>
+        </div>
+
+        <!-- Live Action Caption Bar: 1 plain-English sentence updating in real time -->
+        <div class="live-action-bar">
+          <span class="action-icon" id="action-icon">💡</span>
+          <span class="action-text" id="live-action-text">Simulation ready. Click "▶ Play" or pick Step 1, 2, or 3 above to start.</span>
+        </div>
+
+        <!-- Legend -->
+        <div class="hotel-legend">
+          <div class="leg-item"><span class="leg-box leg-receiver"></span> 🟢 Receiver Flashlight</div>
+          <div class="leg-item"><span class="leg-box leg-caught"></span> ✨ Intercepted (Caught!)</div>
+          <div class="leg-item"><span class="leg-box leg-radar"></span> 🔵 Real Enemy Radar</div>
+          <div class="leg-item"><span class="leg-box leg-decoy"></span> 🟣 Fake Decoy Trap</div>
+          <div class="leg-item"><span class="leg-box leg-missile"></span> 🔴 Surprise Missile</div>
+          <div class="leg-item"><span class="leg-box leg-custom"></span> 🟠 Custom Threat</div>
+        </div>
+      </section>
+
+      <!-- Section 1B: Tactical War-Zone Air-Defense Radar & RWR Scope -->
+      <section class="war-radar-section">
+        <div class="section-title-row">
+          <div>
+            <h2>🎯 Tactical War-Zone Air-Defense Radar (360° PPI Scope)</h2>
+            <p class="subtitle">Polar Direction-Finding (AoA) &bull; Light-Emitting Radar Beam &bull; Real-Time Threat Interception</p>
+          </div>
+          <div class="radar-status-tags">
+            <span id="radar-beam-mode-tag" class="radar-mode-badge badge-skylock">BEAM: 60% FOCUS LOCK</span>
+          </div>
+        </div>
+
+        <div class="radar-main-content">
+          <!-- Left: Circular War-Zone Radar Canvas -->
+          <div class="radar-scope-wrapper">
+            <div class="radar-bezel">
+              <canvas id="war-radar-canvas" width="340" height="340"></canvas>
+            </div>
+            <div class="radar-scope-legend">
+              <span class="r-leg-item"><span class="dot-swatch dot-green"></span> 60% Focus (Bright Green)</span>
+              <span class="r-leg-item"><span class="dot-swatch dot-white-green"></span> 40% Sentry (Green+White Mix)</span>
+              <span class="r-leg-item"><span class="dot-swatch dot-blue"></span> Real Radar (45°)</span>
+              <span class="r-leg-item"><span class="dot-swatch dot-red"></span> Surprise Missile (90°)</span>
+              <span class="r-leg-item"><span class="dot-swatch dot-purple"></span> Fake Decoy (210°)</span>
+            </div>
+          </div>
+
+          <!-- Right: Live Tactical Threat Telemetry & Pilot Warning -->
+          <div class="radar-telemetry-panel">
+            <div id="pilot-alert-banner" class="pilot-alert alert-safe">
+              <span id="pilot-alert-icon">🛡️</span>
+              <span id="pilot-alert-text">AIR DEFENSE READY: Monitoring 360° Airspace</span>
+            </div>
+
+            <div class="radar-hud-box">
+              <div class="hud-box-header">
+                <strong>⚔️ Active Air Threat Matrix (Bearing &amp; Urgency)</strong>
+              </div>
+              <div class="radar-table-wrap">
+                <table class="radar-threat-table">
+                  <thead>
+                    <tr>
+                      <th>Threat</th>
+                      <th>Bearing (AoA)</th>
+                      <th>Band</th>
+                      <th>Urgency</th>
+                      <th>Scanner Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="radar-threat-tbody">
+                    <!-- Populated dynamically via JS -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="radar-dual-loop-hud">
+              <div class="hud-stat-card">
+                <span class="hud-stat-lbl">Receiver Allocation</span>
+                <strong id="radar-alloc-text" class="hud-stat-val text-green">60% Threat Focus</strong>
+              </div>
+              <div class="hud-stat-card">
+                <span class="hud-stat-lbl">Safety Sentry Status</span>
+                <strong id="radar-sentry-text" class="hud-stat-val text-cyan">40% Patrolling Floors</strong>
+              </div>
+              <div class="hud-stat-card">
+                <span class="hud-stat-lbl">Missile Warning</span>
+                <strong id="radar-missile-text" class="hud-stat-val text-muted">Standby (120 ms)</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- Section 2: Live Comparison Scoreboard & Explainable AI Brain -->
+    <aside class="sidebar-section">
+
+      <!-- Part A: Defense Scanner Duel -->
+      <div class="panel scoreboard-panel">
+        <div class="panel-head">
+          <h3>🏁 Defense Scanner Duel: Real Combat Comparison</h3>
+          <span class="subtext">Identical RF battlefield: Old Method vs. Project SKYLOCK</span>
+        </div>
+
+        <div class="scanner-cards-col">
+          <!-- Card 1: Old Method -->
+          <div class="scanner-card" id="card-rr">
+            <div class="card-top">
+              <div class="scanner-title">
+                <span class="scanner-badge badge-rr">METHOD 1</span>
+                <strong>Old Method (Round-Robin)</strong>
+              </div>
+              <span class="status-pill status-crawling" id="rr-status">Crawling 1→360</span>
+            </div>
+            <div class="metrics-grid">
+              <div class="m-item">
+                <span class="m-label">Real Threats Caught:</span>
+                <strong class="m-val" id="rr-poi">0.0%</strong>
+              </div>
+              <div class="m-item">
+                <span class="m-label">Missile Reaction Time:</span>
+                <strong class="m-val" id="rr-lat">—</strong>
+              </div>
+              <div class="m-item">
+                <span class="m-label">Fooled by Fake Decoy:</span>
+                <strong class="m-val" id="rr-decoy">0.0%</strong>
+              </div>
+            </div>
+            <p class="scanner-note">Crawls through rooms in rigid order. Wastes 90% of time on empty sky and reacts too slowly.</p>
+          </div>
+
+          <!-- Card 2: SKYLOCK -->
+          <div class="scanner-card active-card" id="card-skylock">
+            <div class="card-top">
+              <div class="scanner-title">
+                <span class="scanner-badge badge-skylock">OUR PROJECT ★</span>
+                <strong>Project SKYLOCK (Cognitive AI)</strong>
+              </div>
+              <span class="status-pill status-optimal" id="skylock-status">Protected &amp; Tracking</span>
+            </div>
+            <div class="metrics-grid">
+              <div class="m-item">
+                <span class="m-label">Real Threats Caught:</span>
+                <strong class="m-val val-success" id="skylock-poi">0.0%</strong>
+              </div>
+              <div class="m-item">
+                <span class="m-label">Missile Reaction Time:</span>
+                <strong class="m-val val-success" id="skylock-lat">—</strong>
+              </div>
+              <div class="m-item">
+                <span class="m-label">Fooled by Fake Decoy:</span>
+                <strong class="m-val val-safe" id="skylock-decoy">0.0%</strong>
+              </div>
+            </div>
+            <p class="scanner-note">Unmasks fake decoys, focuses 60% on real radars, and patrols 40% for surprise missiles.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Part B: Explainable AI Decision Card (Zero Black Box) -->
+      <div class="panel xai-panel">
+        <div class="panel-head">
+          <h3>🧠 How SKYLOCK Decides (Zero Black Box)</h3>
+          <span class="subtext">Plain-English reasoning behind receiver tuning</span>
+        </div>
+
+        <div class="xai-rules-col">
+          <!-- Rule 1: Decoy Detector -->
+          <div class="rule-box" id="xai-rule-decoy">
+            <div class="rule-header">
+              <span class="rule-num">1</span>
+              <strong>Fake Decoy Pattern Detector</strong>
+            </div>
+            <p class="rule-desc" id="xai-decoy-text">
+              Checking Floor 6: Signal repeats only 1 room (0.00 variety) &rarr; <span class="tag-trap">MARKED FAKE TRAP</span>. Reward discounted by 95% (Ignored).
+            </p>
+          </div>
+
+          <!-- Rule 2: 60% Focus -->
+          <div class="rule-box" id="xai-rule-focus">
+            <div class="rule-header">
+              <span class="rule-num">2</span>
+              <strong>60% Smart Focus Allocation</strong>
+            </div>
+            <p class="rule-desc" id="xai-focus-text">
+              Focusing on active threat floors: <strong>Floor 10 &amp; Floor 3</strong> (highest radar rewards).
+            </p>
+          </div>
+
+          <!-- Rule 3: 40% Safety Patrol -->
+          <div class="rule-box" id="xai-rule-patrol">
+            <div class="rule-header">
+              <span class="rule-num">3</span>
+              <strong>40% Safety Sentry Patrol</strong>
+            </div>
+            <p class="rule-desc" id="xai-patrol-text">
+              Actively patrolling quiet floors to ensure surprise pop-up missiles (Floor 15) are caught in milliseconds.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Part C: Live Threat Detection & Tactical Decision Feed -->
+      <div class="panel log-panel">
+        <div class="panel-head">
+          <h3>📋 Live Threat Detection &amp; Decision Feed</h3>
+          <span class="subtext">Real-time pulse intercepts &amp; AI adaptations</span>
+        </div>
+        <div id="live-threat-feed" class="live-threat-feed">
+          <div class="feed-item item-info">[0.0 ms] System Ready: SKYLOCK Cognitive Receiver scanning 360 channels across 18 floors.</div>
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- Collapsible Technical Drawer (For Deep-Dive Inquiries) -->
+  <section class="tech-drawer">
+    <button id="btn-toggle-tech" class="tech-drawer-toggle">
+      <span>▲ Hide Advanced Technical Telemetry &amp; Hardware Avionics (For Technical Examiners)</span>
+    </button>
+    <div id="tech-drawer-content" class="tech-drawer-body">
+      <div class="tech-grid">
+        <!-- Technical 1: Sub-Band Priority Weights -->
+        <div class="tech-card">
+          <h4>Bandit Priority Weights (Floors 1 to 18)</h4>
+          <p class="tech-sub">UCB-discounted reward distribution</p>
+          <div id="bandit-bars" class="bandit-bars-row"></div>
+        </div>
+
+        <!-- Technical 2: RWR AoA Compass -->
+        <div class="tech-card">
+          <h4>Direction &amp; Urgency (RWR Polar Scope)</h4>
+          <p class="tech-sub">Angle = Measured AoA &bull; Radius = Threat Urgency</p>
+          <div class="compass-wrap">
+            <canvas id="compass-canvas"></canvas>
+          </div>
+        </div>
+
+        <!-- Technical 3: Hardware Dwell & Shannon Gauges -->
+        <div class="tech-card">
+          <h4>Hardware Avionics &amp; Shannon Variety</h4>
+          <div class="tech-gauges">
+            <div class="gauge-item">
+              <span class="g-lbl">Shannon Variety Score (Floor 6 Decoy):</span>
+              <div class="g-bar"><div id="entropy-bar-fill" class="fill"></div></div>
+              <span id="entropy-text" class="g-num">0.000 (Pure Repetitive Trap)</span>
+            </div>
+            <div class="gauge-item">
+              <span class="g-lbl">VCO / PLL Settling Downtime:</span>
+              <div class="g-bar"><div id="vco-bar-fill" class="fill"></div></div>
+              <span id="vco-text" class="g-num">15.0% blind</span>
+            </div>
+          </div>
+          <h4 style="margin-top: 14px;">Avionics Decision Feed:</h4>
+          <div id="narrative-feed" class="narrative-feed">
+            <div class="narrative-item">[0.0 ms] Cognitive EW Receiver initialized.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Modal: Custom Threat Injection (Judge Sandbox) -->
+  <div id="modal-threat" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>➕ Add Custom Threat to Live Battlefield</h3>
+        <button id="btn-modal-close-x" class="btn-close">&times;</button>
+      </div>
+      <p class="modal-sub">Drop a new radar or jammer on any floor. The live AI will discover and classify it:</p>
+      
+      <div class="form-row">
+        <label>Threat Name:</label>
+        <input type="text" id="input-threat-name" value="SAM-Tracking-Radar">
+      </div>
+      <div class="form-row">
+        <label>Frequency (MHz) [Floor 1 = 50MHz ... Floor 18 = 18,000MHz]:</label>
+        <input type="number" id="input-threat-freq" min="50" max="18000" step="50" value="9500">
+      </div>
+      <div class="form-row">
+        <label>Angle of Arrival (&deg; Bearing):</label>
+        <input type="number" id="input-threat-aoa" min="0" max="359" value="135">
+      </div>
+      <div class="form-row">
+        <label>Pulse Repetition Interval (PRI &micro;s):</label>
+        <input type="number" id="input-threat-pri" min="100" max="5000" value="750">
+      </div>
+      <div class="form-row checkbox-row">
+        <label><input type="checkbox" id="input-threat-decoy"> Adversarial Decoy Jammer (Fixed room repetitive flooder)</label>
+      </div>
+
+      <div class="modal-actions">
+        <button id="btn-modal-cancel" class="btn">Cancel</button>
+        <button id="btn-modal-submit" class="btn btn-primary">Inject Threat Live</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: 15-Run Multi-Seed Test Results -->
+  <div id="modal-stress" class="modal hidden">
+    <div class="modal-box wide">
+      <div class="modal-head">
+        <h3>📊 15-Run Independent Verification Proof</h3>
+        <button id="btn-stress-close-x" class="btn-close">&times;</button>
+      </div>
+      <p class="modal-sub">Executes 15 held-out pseudo-random simulation seeds (100–114) in parallel to prove the system is not hardcoded:</p>
+      <div id="stress-results-content" class="stress-content">
+        <div style="text-align: center; padding: 25px; color: var(--text-muted);">
+          Click "Run Proof" to benchmark across 15 seeds...
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-stress-close" class="btn btn-primary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Application Script -->
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -110,7 +110,7 @@ class UnconstrainedPureAIScanner(BaseScanner):
 
         # Greedy sub-band choice: pick sub-band with highest empirical average
         # (with small epsilon exploration from config.PURE_AI_EPSILON)
-        if self.rng.random() < self.config.PURE_AI_EPSILON or np.all(self.sub_band_counts == 0):
+        if self.rng.random() < self.config.PURE_AI_EPSILON or np.all(self.sub_band_rewards == 0):
             self.current_sub_band = int(self.rng.integers(1, num_sb + 1))
         else:
             averages = self.sub_band_rewards / np.maximum(1.0, self.sub_band_counts)

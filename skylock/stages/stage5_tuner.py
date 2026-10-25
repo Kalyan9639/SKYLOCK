@@ -33,8 +33,12 @@ class SmoothAdjacentTuner:
         self._burst_timeout_us: float = 0.0
         self._current_time_us: float = 0.0
 
-        # Global sentry sweep pointer (1 to TOTAL_CHANNELS)
+        # Global sentry sweep state: patrols 4 adjacent channels per sub-band across all sub-bands
+        # so all 18 floors are patrolled every 45 ms while covering all 360 channels in 225 ms.
         self._sentry_channel_ptr: int = 1
+        self._sentry_sub_band: int = 1
+        self._sentry_dwell_step: int = 0
+        self._sentry_sb_offsets: Dict[int, int] = {b: 0 for b in range(1, num_sb + 1)}
         self._last_tuned_channel: int = 1
 
     @property
@@ -49,6 +53,11 @@ class SmoothAdjacentTuner:
         Activates Burst-Lock (dwell-on-burst) for the duration of this CPI burst.
         """
         self._locked_burst_channel = channel
+        sub_band = self.config.channel_to_sub_band(channel)
+        start_ch, _ = self.config.get_sub_band_channel_range(sub_band)
+        max_rel_idx = max(0, self.config.CHANNELS_PER_SUB_BAND - 1)
+        self._sub_band_pointers[sub_band] = min(max_rel_idx, max(0, channel - start_ch))
+
         fallback_pri = self.config.DEFAULT_PRI_ESTIMATE_US
         raw_pri = pri_us if (pri_us is not None and pri_us > 0.0) else fallback_pri
         effective_pri = max(self.config.PRI_MIN_US, raw_pri)
@@ -127,9 +136,26 @@ class SmoothAdjacentTuner:
         return target_ch
 
     def _get_sentry_channel(self) -> int:
-        """Deterministic round-robin sentry sweep across all TOTAL_CHANNELS channels."""
-        ch = self._sentry_channel_ptr
-        self._sentry_channel_ptr = (self._sentry_channel_ptr % self.config.TOTAL_CHANNELS) + 1
+        """
+        Interleaved sub-band sentry patrol: sweeps a contiguous 4-channel block per floor
+        and advances across all NUM_SUB_BANDS floors so all 18 floors are patrolled every
+        45 ms while still covering all 360 channels deterministically within 225 ms.
+        """
+        sb = self._sentry_sub_band
+        start_ch, _ = self.config.get_sub_band_channel_range(sb)
+        ch_per_sb = max(1, self.config.CHANNELS_PER_SUB_BAND)
+        chunk = min(4, ch_per_sb)
+
+        rel_offset = (self._sentry_sb_offsets[sb] + self._sentry_dwell_step) % ch_per_sb
+        ch = start_ch + rel_offset
+
+        self._sentry_dwell_step += 1
+        if self._sentry_dwell_step >= chunk:
+            self._sentry_dwell_step = 0
+            self._sentry_sb_offsets[sb] = (self._sentry_sb_offsets[sb] + chunk) % ch_per_sb
+            self._sentry_sub_band = (sb % self.config.NUM_SUB_BANDS) + 1
+
+        self._sentry_channel_ptr = ch
         return ch
 
     def reset(self) -> None:
@@ -140,4 +166,7 @@ class SmoothAdjacentTuner:
         self._burst_timeout_us = 0.0
         self._current_time_us = 0.0
         self._sentry_channel_ptr = 1
+        self._sentry_sub_band = 1
+        self._sentry_dwell_step = 0
+        self._sentry_sb_offsets = {b: 0 for b in range(1, num_sb + 1)}
         self._last_tuned_channel = 1

@@ -36,6 +36,7 @@ class ShannonEntropyFilter:
         }
         self._last_registered_channel: Dict[int, int] = {b: -1 for b in range(1, num_sb + 1)}
         self._last_registered_toa_us: Dict[int, float] = {b: -1e9 for b in range(1, num_sb + 1)}
+        self._last_estimated_pri_us: Dict[int, Optional[float]] = {b: None for b in range(1, num_sb + 1)}
         self._current_entropies: np.ndarray = np.ones(num_sb + 1, dtype=np.float64)  # 1-indexed
 
     def register_hit(
@@ -54,12 +55,27 @@ class ShannonEntropyFilter:
         start_ch, _ = self.config.get_sub_band_channel_range(sub_band)
         rel_channel = channel - start_ch  # 0 to CHANNELS_PER_SUB_BAND - 1
 
-        self._sub_band_histories[sub_band].append(rel_channel)
+        if estimated_pri_us is not None and estimated_pri_us > 0.0:
+            self._last_estimated_pri_us[sub_band] = estimated_pri_us
+
+        eff_pri = estimated_pri_us if estimated_pri_us is not None else self._last_estimated_pri_us[sub_band]
+
+        # Do not duplicate intra-burst pulses from legitimate coherent radar dwells (PRI > 250 us)
+        is_intra_burst_repeat = (
+            eff_pri is not None
+            and eff_pri > 250.0
+            and channel == self._last_registered_channel[sub_band]
+            and toa_us is not None
+            and (toa_us - self._last_registered_toa_us[sub_band]) <= (3.5 * eff_pri)
+        )
+        if not is_intra_burst_repeat:
+            self._sub_band_histories[sub_band].append(rel_channel)
+
         self._last_registered_channel[sub_band] = channel
         if toa_us is not None:
             self._last_registered_toa_us[sub_band] = toa_us
 
-        entropy, multiplier, is_decoy = self.compute_entropy_for_sub_band(sub_band, estimated_pri_us)
+        entropy, multiplier, is_decoy = self.compute_entropy_for_sub_band(sub_band, eff_pri)
         self._current_entropies[sub_band] = entropy
         return entropy, multiplier, is_decoy
 
@@ -70,6 +86,9 @@ class ShannonEntropyFilter:
         Calculates normalized Shannon entropy H_b in [0, 1] for sub-band.
         Distinguishes adversarial flood decoys (PRI <= 250 us) from legitimate fixed radars.
         """
+        if estimated_pri_us is None:
+            estimated_pri_us = self._last_estimated_pri_us.get(sub_band)
+
         history = self._sub_band_histories[sub_band]
         num_hits = len(history)
 
@@ -130,6 +149,7 @@ class ShannonEntropyFilter:
             self._sub_band_histories[b].clear()
             self._last_registered_channel[b] = -1
             self._last_registered_toa_us[b] = -1e9
+            self._last_estimated_pri_us[b] = None
         self._current_entropies.fill(1.0)
 
 
